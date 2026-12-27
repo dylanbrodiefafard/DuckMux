@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""Claude Code statusLine command: saves usage for the page, then shows your own status line.
+
+Claude Code runs this after every reply with a JSON blob on stdin (see
+code.claude.com/docs/en/statusline). It keeps two things that the page reads:
+
+  ~/.cache/claude-usage/limits.json         plan windows (5-hour, weekly), newest reading by its session's last request
+  ~/.cache/claude-usage/sessions/<id>.json  per session: model, context, cost, ...
+
+If you had a status line, install.py saved it in statusline.json next to this file: it gets the
+same input, and what it prints is shown. Otherwise the status line stays empty.
+"""
+
+import contextlib
+import json
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+CACHE = Path.home() / ".cache/claude-usage"
+SESSION_ID = re.compile(r"[A-Za-z0-9-]{8,64}")
+KEEP_DAYS = 7
+
+
+def write(path: Path, data: dict) -> None:
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, separators=(",", ":")))
+    tmp.replace(path)
+
+
+def reading_time(prompt_cache: object) -> int | None:
+    """When this session last heard from the API, so how old its rate_limits are.
+
+    Every open Claude session re-runs the statusLine on redraws (a tmux client
+    attaching resizes panes), each carrying the rate_limits of its own last API
+    reply, so the time of the run says nothing. The prompt cache does: it expires
+    one TTL after the last request. None before a session's first request.
+    """
+    if not isinstance(prompt_cache, dict):
+        return None
+    expires, ttl = prompt_cache.get("expires_at"), re.fullmatch(r"(\d+)([mh])", str(prompt_cache.get("ttl")))
+    if not ttl or not isinstance(expires, int | float) or isinstance(expires, bool):
+        return None
+    return int(expires) - int(ttl[1]) * {"m": 60, "h": 3600}[ttl[2]]
+
+
+def is_current(w: object, now: int) -> bool:
+    """A usable window whose reset hasn't passed."""
+    return (isinstance(w, dict)
+            and all(isinstance(v, int | float) and not isinstance(v, bool)
+                    for v in (w.get("used_percentage"), w.get("resets_at")))
+            and w["resets_at"] > now)
+
+
+def save_limits(limits: dict, read_at: int, now: int) -> None:
+    """Keep the newest reading. Don't compare the numbers themselves: a usage reset
+    lowers the percentage and can leave the window's reset time as it was."""
+    path = CACHE / "limits.json"
+    try:
+        old = json.loads(path.read_text())
+        old = old if isinstance(old, dict) else {}
+    except (OSError, ValueError):
+        old = {}
+    if read_at < (old.get("updated") or 0):
+        return
+    out = {}
+    for name in ("five_hour", "seven_day"):
+        w = next((d[name] for d in (limits, old) if is_current(d.get(name), now)), None)
+        if w:
+            out[name] = w
+    if out:
+        write(path, {"updated": read_at, **out})
+
+
+def save(text: str) -> None:
+    d = json.loads(text)
+    now = int(time.time())
+    (CACHE / "sessions").mkdir(parents=True, exist_ok=True)
+
+    limits = d.get("rate_limits")
+    read_at = reading_time(d.get("prompt_cache"))
+    if isinstance(limits, dict) and limits and read_at:
+        save_limits(limits, min(read_at, now), now)
+
+    sid = str(d.get("session_id") or "")
+    if not SESSION_ID.fullmatch(sid):
+        return
+    ctx = d.get("context_window") or {}
+    cur = ctx.get("current_usage") or {}
+    cost = d.get("cost") or {}
+    cache = d.get("prompt_cache") or {}
+    session = {
+        "id": sid,
+        "updated": now,
+        "transcript": d.get("transcript_path") or "",
+        "cwd": d.get("cwd") or "",
+        "model": (d.get("model") or {}).get("display_name") or "",
+        "effort": (d.get("effort") or {}).get("level") or "",
+        "context": {
+            "size": ctx.get("context_window_size"),
+            "used_pct": ctx.get("used_percentage"),
+            "tokens": sum(int(cur.get(k) or 0) for k in
+                          ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")),
+        },
+        "cost_usd": cost.get("total_cost_usd"),
+        "lines": [cost.get("total_lines_added") or 0, cost.get("total_lines_removed") or 0],
+        "cache_expires": cache.get("expires_at"),
+    }
+    write(CACHE / "sessions" / f"{sid}.json", session)
+
+    # Prune old sessions now and then (cheap: a directory listing).
+    if now % 50 == 0:
+        for f in (CACHE / "sessions").glob("*.json"):
+            if now - f.stat().st_mtime > KEEP_DAYS * 86400:
+                f.unlink(missing_ok=True)
+
+
+def show_yours(text: str) -> int:
+    try:
+        command = json.loads(Path(__file__).with_name("statusline.json").read_text())["command"]
+    except (OSError, ValueError, KeyError):
+        return 0
+    return subprocess.run(["sh", "-c", command], input=text, text=True, check=False).returncode
+
+
+if __name__ == "__main__":
+    given = sys.stdin.read()
+    with contextlib.suppress(Exception):  # never disturb Claude's screen
+        save(given)
+    sys.exit(show_yours(given))

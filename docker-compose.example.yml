@@ -1,0 +1,22 @@
+# Copy to docker-compose.yml, and .env.example to .env. See README.md.
+services:
+  duckmux:
+    build: .
+    image: duckmux
+    container_name: duckmux
+    env_file: .env
+    volumes:
+      # Its SSH key, your machines' host keys, and the devices with notifications on.
+      - data:/data
+    ports:
+      # Only this machine can reach it. Put your reverse proxy in front.
+      - "127.0.0.1:8000:8000"
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:uid=1000,gid=1000,mode=0700
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    restart: unless-stopped
+volumes:
+  data:

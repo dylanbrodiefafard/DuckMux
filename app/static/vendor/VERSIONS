@@ -1,0 +1,8 @@
+xterm.js 6.0.0 (@xterm/xterm), @xterm/addon-fit 0.11.0, @xterm/addon-web-links 0.12.0,
+@xterm/addon-webgl 0.19.0 (MIT).
+Copied from the npm tarballs after checking their sha512 integrity against the registry.
+fonts/: JetBrains Mono 2.304 Regular, Bold, Italic, BoldItalic woff2 (SIL OFL 1.1,
+LICENSE.JetBrainsMono.txt), from the official GitHub release zip (fonts/webfonts/).
+fonts/: Atkinson Hyperlegible Next v7 variable woff2, latin and latin-ext, from Google Fonts
+(SIL OFL 1.1, LICENSE.AtkinsonHyperlegibleNext.txt).
+marked 18.4.1 (MIT), lib/marked.umd.js without the sourceMappingURL line.

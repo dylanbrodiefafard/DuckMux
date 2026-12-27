@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en" translate="no">
+<head>
+<meta charset="utf-8">
+<!-- Chrome guesses a language from the few words on screen and offers to translate. -->
+<meta name="google" content="notranslate">
+<!-- resizes-content: the on-screen keyboard shrinks the page instead of covering the dock. -->
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#11111b">
+<title>Terminals</title>
+<link rel="manifest" href="/static/manifest.webmanifest" crossorigin="use-credentials">
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/vendor/xterm.css">
+<link rel="preload" href="/static/vendor/fonts/JetBrainsMono-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/static/vendor/fonts/AtkinsonHyperlegibleNext.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/duck.css">
+</head>
+<body>
+<main id="screen">
+  <div id="term"></div>
+  <!-- Claude windows as formatted text, over the terminal (reader.js), with light behind it that says what Claude is doing. -->
+  <div id="amb" aria-hidden="true"><i></i><i></i><i></i></div>
+  <!-- What this Claude's context holds, as a line; its parts and the plan's limits a tap away (usage.js). -->
+  <div id="readtop" hidden>
+    <button id="topctx" type="button" aria-haspopup="dialog"><span id="topname"></span><span id="toppct"></span><span id="topcache"></span></button>
+    <button id="readmode" type="button" hidden></button>
+    <button id="topplan" type="button" aria-haspopup="dialog"></button>
+    <div id="topline" class="segbar" aria-hidden="true"></div>
+  </div>
+  <div id="reader" hidden>
+    <div id="readlog"></div>
+    <div id="readask" class="ask" hidden></div>
+    <div id="readstatus" role="status">
+      <!-- The steps since your last message (trail.js). -->
+      <button id="trail" type="button" aria-live="off" aria-haspopup="dialog"><span id="trailtext"></span><span id="trailbars" aria-hidden="true"></span></button>
+      <button id="stop" type="button" aria-label="Stop Claude" title="Stop (Esc)" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v10H7z"/></svg>
+      </button>
+    </div>
+  </div>
+  <button id="readlatest" type="button" class="latest" hidden>↓ New reply</button>
+  <div id="card" class="ask" role="alertdialog" aria-label="Claude is asking" hidden></div>
+</main>
+
+<!-- Everything you touch lives in one dock at the bottom, within thumb reach. -->
+<div id="dock">
+  <!-- In the shell window a command of Claude's was sent to (errand.js). -->
+  <div id="errand" hidden>
+    <button id="errandgo" type="button"></button>
+    <button id="erranddrop" type="button" aria-label="Dismiss">✕</button>
+  </div>
+  <div id="accessory">
+    <button id="hostbtn" type="button" aria-haspopup="dialog" title="Machines, copy, settings">
+      <span id="status" class="dot" role="status" aria-label="disconnected"></span>
+      <span id="hostname">…</span>
+      <span id="badge" class="badge" hidden></span>
+    </button>
+    <button id="readbtn" type="button" aria-label="Reading view" hidden>
+      <svg class="totext" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 10h14M5 14h9M5 18h11"/></svg>
+      <svg class="toterm" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM7 9.5l3 2.5-3 2.5M12.5 15H16"/></svg>
+    </button>
+    <button id="another" type="button" aria-label="New Claude in this folder" title="New Claude in this folder" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
+    <button id="usage" type="button" class="usagepill" aria-haspopup="dialog" hidden></button>
+    <div id="chips" class="strip" aria-label="Quick replies" hidden></div>
+    <div id="keys" class="strip" aria-label="Shortcut keys"></div>
+    <div id="suggest" class="strip" hidden aria-label="Suggestions"></div>
+  </div>
+  <div id="dictated" hidden>Check it, then send</div>
+  <form id="compose" autocomplete="off">
+    <button id="inmode" type="button" title="Input mode">AI</button>
+    <div id="field">
+      <div id="textbox" class="box">
+      <textarea id="text" rows="1" placeholder="Message…" spellcheck="true" autocapitalize="sentences"
+                autocorrect="on" enterkeyhint="enter" aria-label="Message"></textarea>
+      <button id="attach" type="button" title="Attach a photo or file" aria-label="Attach">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9"/></svg>
+      </button>
+      <input id="file" type="file" multiple hidden>
+      <button id="mic" type="button" hidden title="Dictate" aria-label="Dictate">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4"/></svg>
+      </button>
+      </div>
+      <!-- In place of the message box while a program asks for a password. -->
+      <div id="secretbox" class="box" hidden>
+        <input id="secret" type="password" placeholder="Password" autocomplete="off" autocapitalize="off"
+               autocorrect="off" spellcheck="false" enterkeyhint="go" aria-label="Password for the terminal">
+        <button id="peek" type="button" aria-pressed="false">Show</button>
+      </div>
+    </div>
+    <button id="send" type="submit" title="Send (empty: press Enter)" aria-label="Send">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h14M13 6l6 6-6 6"/></svg>
+    </button>
+    <!-- In place of all that while you dictate. -->
+    <div id="recorder" role="group" aria-label="Dictation" hidden>
+      <div id="wave" aria-hidden="true"></div>
+      <div class="recrow">
+        <output id="rectime" aria-live="off">0:00</output>
+        <button id="reccancel" type="button">Cancel</button>
+        <button id="recdone" type="button">Done</button>
+      </div>
+    </div>
+  </form>
+</div>
+
+<div id="menu" class="backdrop" hidden>
+  <div class="bottomsheet" role="dialog" aria-label="Menu">
+    <div class="grabber" aria-hidden="true"></div>
+    <div id="menuhosts" class="hostlist"></div>
+    <div class="sheetactions">
+      <button id="copy" type="button">Copy</button>
+      <button id="sent" type="button">Sent</button>
+      <button id="menuusage" type="button" class="usagepill" aria-haspopup="dialog" hidden></button>
+      <button id="settings" type="button">Settings</button>
+    </div>
+    <p class="tips">Hold a window to rename, move or close it · swipe ← → to change window</p>
+  </div>
+</div>
+
+<div id="usageview" class="backdrop usagebackdrop" hidden>
+  <div id="usagebody" class="bottomsheet usagesheet" role="dialog" aria-label="Claude usage"></div>
+</div>
+
+<div id="actions" class="backdrop" hidden>
+  <div id="actionsbody" class="bottomsheet" role="dialog" aria-label="Window actions"></div>
+</div>
+
+<section id="copyview" class="sheet" hidden aria-label="Copy text">
+  <div class="sheet-bar">
+    <button id="copyclose" type="button" class="icon" aria-label="Close">✕</button>
+    <span id="copysrc" class="seg" role="group" aria-label="What to copy" hidden>
+      <button id="srcreplies" type="button">Claude</button>
+      <button id="srcscreen" type="button">Screen</button>
+    </span>
+    <label id="unwraplabel" class="check"><input id="unwrap" type="checkbox" checked> Join lines</label>
+    <span class="grow"></span>
+    <button id="copyall" type="button" class="primary">Copy all</button>
+  </div>
+  <div class="copyhint">Tap a paragraph to copy it · hold to select part of it</div>
+  <pre id="copytext"></pre>
+</section>
+
+<section id="settingsview" class="sheet" hidden aria-label="Settings">
+  <div class="sheet-bar">
+    <button id="settingsclose" type="button" class="icon" aria-label="Close">✕</button>
+    <strong>Settings</strong>
+  </div>
+  <div class="sheet-body">
+    <div class="row">
+      <span>Terminal size</span>
+      <span class="grow"></span>
+      <button id="mode" type="button" title="phone: fit the phone; desktop: keep the PC's size">phone</button>
+    </div>
+    <div class="row">
+      <span>Theme</span>
+      <span class="grow"></span>
+      <div id="themes" class="seg" role="group" aria-label="Theme"></div>
+    </div>
+    <p id="themenote" class="themenote" hidden>Also switches it on every machine.</p>
+    <div class="row">
+      <span>Terminal text <output id="fontsize"></output></span>
+      <span class="grow"></span>
+      <button id="smaller" type="button" aria-label="Smaller text">A−</button>
+      <button id="bigger" type="button" aria-label="Bigger text">A+</button>
+    </div>
+    <div class="row">
+      <span>Reading text <output id="readsize"></output></span>
+      <span class="grow"></span>
+      <button id="readsmaller" type="button" aria-label="Smaller reading text">A−</button>
+      <button id="readbigger" type="button" aria-label="Bigger reading text">A+</button>
+    </div>
+    <div class="row">
+      <span>Rubber duck in the reading view</span>
+      <span class="grow"></span>
+      <button id="duckmode" type="button" aria-label="Rubber duck">on</button>
+    </div>
+    <div class="row">
+      <span>Notifications on this device</span>
+      <span class="grow"></span>
+      <button id="pushmode" type="button" aria-label="Notifications on this device">off</button>
+    </div>
+    <p id="pushnote" class="themenote"></p>
+    <div class="row" id="logoutrow" hidden>
+      <span>This device is logged in</span>
+      <span class="grow"></span>
+      <button id="logout" type="button">Log out</button>
+    </div>
+    <h3>Shortcut keys</h3>
+    <textarea id="shortcuts" spellcheck="false" autocapitalize="off" autocorrect="off" rows="16"></textarea>
+    <p id="shortcutserr" class="err" hidden></p>
+    <div class="row">
+      <button id="shortcutsreset" type="button">Restore defaults</button>
+      <span class="grow"></span>
+      <button id="shortcutssave" type="button" class="primary">Save</button>
+    </div>
+  </div>
+</section>
+
+<script src="/static/vendor/xterm.js"></script>
+<script src="/static/vendor/addon-fit.js"></script>
+<script src="/static/vendor/addon-web-links.js"></script>
+<script src="/static/vendor/addon-webgl.js"></script>
+<script src="/static/vendor/marked.js"></script>
+<script src="/static/themes.js"></script>
+<script src="/static/app.js"></script>
+<script src="/static/harness-claude.js"></script>
+<script src="/static/usage.js"></script>
+<script src="/static/highlight.js"></script>
+<script src="/static/duck.js"></script>
+<script src="/static/trail.js"></script>
+<script src="/static/reader.js"></script>
+<script src="/static/questions.js"></script>
+<script src="/static/errand.js"></script>
+<script src="/static/notify.js"></script>
+</body>
+</html>

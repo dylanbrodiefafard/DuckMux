@@ -1,0 +1,19 @@
+target-version = "py312"
+line-length = 120
+src = ["app"]
+
+[lint]
+select = ["E", "W", "F", "I", "B", "UP", "S", "SIM", "C4", "PIE", "RUF", "PLE", "PLW", "ASYNC", "LOG", "T10", "ISC"]
+ignore = [
+  "E501",
+  "ISC001",
+  "S603", "S607",  # running ssh and the like is the point
+  "S104",          # 0.0.0.0, in a container
+  "S311",
+  "PLW0603",
+  "RUF001", "RUF002", "RUF003",
+  "RUF100",
+]
+
+[lint.per-file-ignores]
+"tests/**" = ["S101"]

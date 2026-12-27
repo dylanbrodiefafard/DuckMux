@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""duckmux-hook <harness> <state>: tells the page what a coding agent is doing.
+
+Run it from the agent's own hooks, with the hook's JSON on stdin. It keeps one file per
+terminal pane in ~/.local/state/duckmux/panes (read by app/state.py):
+
+  {"mux": "tmux", "pane": "%5", "harness": "claude", "session": "<id>", "state": "approve", "since": 1766860000, "msg": "Bash: ls"}
+
+States: start (a session began, nothing to say yet), working, approve (permission prompt),
+question (it asked you something), done (waiting for you), end (session over).
+Always exits 0 and never prints, so it can't block or change the agent.
+"""
+
+import contextlib
+import json
+import os
+import re
+import sys
+import time
+from pathlib import Path
+
+FOLDER = Path.home() / ".local/state/duckmux/panes"
+KEEP_DAYS = 30
+
+
+def panes() -> list[tuple[str, str]]:
+    """Where this runs, as (multiplexer, pane). One can run inside another: both then."""
+    out = []
+    if pane := os.environ.get("TMUX_PANE"):
+        out.append(("tmux", pane))
+    if pane := os.environ.get("ZELLIJ_PANE_ID"):
+        out.append(("zellij", f"{os.environ.get('ZELLIJ_SESSION_NAME', '')}:terminal_{pane}"))
+    return out
+
+
+def message(d: dict) -> str:
+    """What it's asking, in a line."""
+    given = d.get("tool_input") if isinstance(d.get("tool_input"), dict) else {}
+    questions = given.get("questions") or []
+    if questions and isinstance(questions[0], dict) and questions[0].get("question"):
+        text = questions[0]["question"]
+    elif d.get("tool_name") and d.get("tool_name") != "AskUserQuestion":
+        detail = given.get("command") or given.get("file_path") or given.get("url") or given.get("description") or ""
+        text = d["tool_name"] + (f": {detail}" if detail else "")
+    else:
+        text = d.get("message") or ""
+    return " ".join(str(text).split())[:200]
+
+
+def save(path: Path, harness: str, state: str, d: dict, where: tuple[str, str]) -> None:
+    if state == "end":
+        path.unlink(missing_ok=True)
+        return
+    try:
+        old = json.loads(path.read_text())
+    except (OSError, ValueError):
+        old = {}
+    session = str(d.get("session_id") or old.get("session") or "")
+    same = old.get("state") == state and old.get("session") == session
+    text = ""
+    if state in ("approve", "question"):
+        text = message(d)
+        # The notification about a prompt that's already here says less than the prompt.
+        if same and (not text or d.get("notification_type") == "permission_prompt"):
+            return
+    elif same:
+        return  # every step says "working": since when stays
+    new = {"mux": where[0], "pane": where[1], "harness": harness, "session": session,
+           "state": "" if state == "start" else state, "since": int(time.time()), "msg": text}
+    tmp = path.with_name(f"{path.name}.{os.getpid()}")
+    tmp.write_text(json.dumps(new, ensure_ascii=False) + "\n")
+    tmp.replace(path)
+
+
+def main() -> None:
+    harness, state = sys.argv[1:3]
+    try:
+        d = json.load(sys.stdin)
+    except ValueError:
+        d = {}
+    FOLDER.mkdir(parents=True, exist_ok=True, mode=0o700)
+    for mux, pane in panes():
+        save(FOLDER / (re.sub(r"[^A-Za-z0-9.-]", "_", f"{mux}-{pane}") + ".json"), harness, state, d if isinstance(d, dict) else {}, (mux, pane))
+    if state == "start":
+        for f in FOLDER.iterdir():
+            if time.time() - f.stat().st_mtime > KEEP_DAYS * 86400:
+                f.unlink(missing_ok=True)
+
+
+if __name__ == "__main__":
+    with contextlib.suppress(Exception):  # never disturb the agent
+        main()
