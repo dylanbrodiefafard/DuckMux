@@ -99,6 +99,7 @@ let failed = 0, count = 0;
 const ok = (name, good, got) => {
   count++;
   if (!good) failed++;
+  if (!good && process.env.GITHUB_ACTIONS) console.log(`::error title=${name}::${JSON.stringify(got)}`);
   if (!good || process.env.VERBOSE) console.log(good ? "ok  " : "FAIL", name, good ? "" : JSON.stringify(got));
 };
 const js = JSON.stringify;
@@ -700,7 +701,7 @@ await ev(`(() => { let sub = null; window.__asked = 0;
   Object.defineProperty(ServiceWorkerRegistration.prototype, "pushManager", { configurable: true, get: () => ({ getSubscription: async () => sub,
     subscribe: async (o) => { if (window.__broken) throw new DOMException("push service error", "AbortError"); return sub = { endpoint: "https://push.example.net/1", options: { applicationServerKey: o.applicationServerKey.buffer }, toJSON() { return { endpoint: this.endpoint, keys: {} }; }, unsubscribe: async () => { sub = null; } }; } }) });
   window.__notes = []; ServiceWorkerRegistration.prototype.getNotifications = async () => __notes.map((data) => ({ data, close() { __notes = __notes.filter((n) => n !== data); } }));
-  showPush(); })()`);
+  clearTimeout(pushTimer); showPush(); })()`);
 await ev("$('settings').click()"); await ev("window.__answer = 'denied'; pushBtn.click()"); await sleep(150); v = await ev("[pushBtn.textContent, pushNote.textContent]"); ok("not allowed: it stays off and says where to change it", v[0] === "off" && v[1].includes("site settings") && !pushed.length, v);
 await ev("window.__answer = 'granted'; window.__perm = 'default'; pushBtn.click()"); await sleep(200); v = await ev("[pushBtn.textContent, store.get('push')]");
 ok("allowed: the server gets the address, and sends a test", v[0] === "on" && v[1] && pushed.length === 1 && pushed[0].test && pushed[0].sub.endpoint.endsWith("/1"), [v, pushed]);

@@ -109,4 +109,4 @@ if ("serviceWorker" in navigator) {
 document.addEventListener("visibilitychange", clearNotifications);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && !pushOn) pushRenew(); });
 showPush();
-setTimeout(pushRenew, 5000);
+const pushTimer = setTimeout(pushRenew, 5000);  // the tests stop it
