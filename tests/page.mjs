@@ -72,12 +72,16 @@ const profile = fs.mkdtempSync(path.join(os.tmpdir(), "duckmux-test-"));
 const chrome = spawn(findChrome(), ["--headless", "--no-sandbox", "--disable-gpu", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore" });
 process.on("exit", () => { chrome.kill("SIGKILL"); });
 let page;
-for (let i = 0; i < 100 && !page; i++) {
+for (let i = 0; i < 600 && !page; i++) {  // a cold machine can take a while
   await sleep(100);
   try {
     const port = fs.readFileSync(path.join(profile, "DevToolsActivePort"), "utf8").split("\n")[0];
     page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === "page");
   } catch { /* still starting */ }
+}
+if (!page) {
+  console.log(`${process.env.GITHUB_ACTIONS ? "::error::" : ""}the browser didn't start within a minute`);
+  process.exit(1);
 }
 const cdpSocket = new WebSocket(page.webSocketDebuggerUrl);
 await new Promise((r) => { cdpSocket.onopen = r; });
