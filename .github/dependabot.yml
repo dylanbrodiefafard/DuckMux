@@ -1,0 +1,29 @@
+# Weekly pull requests for what the image is built from. A release has to be a week old first, in
+# case it's a bad one. The JavaScript in app/static/vendor/ is updated by hand (docs/DESIGN.md).
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      python:
+        patterns: ["*"]
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    ignore:
+      # Another Python version is a decision: ruff.toml and the tests name it too.
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
