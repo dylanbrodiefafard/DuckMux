@@ -931,6 +931,9 @@ async def push_device(request: web.Request) -> web.Response:
     push = request.app["push"]
     try:
         m = await request.json()
+        if m.get("problem"):
+            log.warning("a device can't turn on notifications: %.200r (%.200r)", str(m["problem"]), request.headers.get("User-Agent", ""))
+            return web.json_response({"ok": True})
         if m.get("off"):
             push.remove(str(m["off"]))
             return web.json_response({"ok": True})

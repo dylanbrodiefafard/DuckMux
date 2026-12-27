@@ -135,6 +135,12 @@ class PushTest(unittest.IsolatedAsyncioTestCase):
         await self.post({"off": b.endpoint})
         self.assertEqual((self.app["push"].devices, push.Push(self.folder).devices), ([], []))
 
+    async def test_a_browser_that_cannot(self):
+        with self.assertLogs("duckmux", "WARNING") as logs:
+            await self.post({"problem": "AbortError: push service error\nx"})
+        self.assertIn("push service error\\nx", logs.output[0])
+        self.assertEqual(self.app["push"].devices, [])
+
     async def test_a_wait_goes_to_every_device(self):
         two = [self.browser("a"), self.browser("b")]
         for b in two:

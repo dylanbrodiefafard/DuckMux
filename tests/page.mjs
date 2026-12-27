@@ -698,7 +698,7 @@ await ev(`(() => { let sub = null; window.__asked = 0;
   Object.defineProperty(Notification, "permission", { configurable: true, get: () => window.__perm || "default" });
   Notification.requestPermission = async () => { __asked++; return window.__perm = window.__answer || "granted"; };
   Object.defineProperty(ServiceWorkerRegistration.prototype, "pushManager", { configurable: true, get: () => ({ getSubscription: async () => sub,
-    subscribe: async (o) => sub = { endpoint: "https://push.example.net/1", options: { applicationServerKey: o.applicationServerKey.buffer }, toJSON() { return { endpoint: this.endpoint, keys: {} }; }, unsubscribe: async () => { sub = null; } } }) });
+    subscribe: async (o) => { if (window.__broken) throw new DOMException("push service error", "AbortError"); return sub = { endpoint: "https://push.example.net/1", options: { applicationServerKey: o.applicationServerKey.buffer }, toJSON() { return { endpoint: this.endpoint, keys: {} }; }, unsubscribe: async () => { sub = null; } }; } }) });
   window.__notes = []; ServiceWorkerRegistration.prototype.getNotifications = async () => __notes.map((data) => ({ data, close() { __notes = __notes.filter((n) => n !== data); } }));
   showPush(); })()`);
 await ev("$('settings').click()"); await ev("window.__answer = 'denied'; pushBtn.click()"); await sleep(150); v = await ev("[pushBtn.textContent, pushNote.textContent]"); ok("not allowed: it stays off and says where to change it", v[0] === "off" && v[1].includes("site settings") && !pushed.length, v);
@@ -721,6 +721,12 @@ v = await other("question"); ok("it stays while the question is open", v.length 
 v = await other("working"); ok("and goes once that's answered, wherever", js(v) === js(["cellar"]), v);
 await ev("navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { go: { host: 'barn-linux', win: 4 } } }))"); await sleep(60); v = await ev("[host, __socks.at(-1).url]"); ok("a tap goes to that window in the open app", v[0] === "barn-linux" && v[1].includes("win=4"), v);
 await ev("pushBtn.click()"); await sleep(200); v = await ev("[pushBtn.textContent, store.get('push')]"); ok("off again: the server forgets it", v[0] === "off" && !v[1] && pushed.at(-1).off?.endsWith("/1"), [v, pushed.at(-1)]);
+pushed.length = 0; await ev("pushRenew()"); await sleep(150); ok("and it stays off, though the browser allows them", !pushed.length, pushed);
+await ev("store.set('pushoff', false); window.__broken = true; pushRenew()"); await sleep(200); v = await ev("[pushBtn.textContent, pushNote.textContent]");
+ok("a browser that can't says why, here and to the server", v[0] === "off" && v[1].includes("push service error") && pushed.length === 1 && pushed[0].problem === "AbortError: push service error", [v, pushed]);
+await ev("pushRenew()"); await sleep(100); ok("once", pushed.length === 1, pushed);
+await ev("window.__broken = false; pushProblem = ''; document.dispatchEvent(new Event('visibilitychange'))"); await sleep(250); v = await ev("[pushBtn.textContent, store.get('push'), pushNote.classList.contains('err')]");
+ok("allowed in the phone's settings: on when you come back, with a test", v[0] === "on" && v[1] && !v[2] && pushed.length === 2 && pushed[1].test, [v, pushed]);
 await ev("settingsclose.click(); host = 'attic'; store.set('host', host)");
 loggedIn = false; await load("/"); v = await ev("document.body.innerText"); ok("logged out, it goes to the login", requests.includes("/?login=1") && v === "LOGIN PAGE", [requests, v]);
 loggedIn = true; await load("/?login=1"); v = await ev("[host, location.search]"); ok("and works after it", v[0] === "attic" && v[1] === "", v);

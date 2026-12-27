@@ -3,7 +3,7 @@
 "use strict";
 const pushBtn = $("pushmode"), pushNote = $("pushnote");
 let pushOn = store.get("push", false);  // you turned them on here
-let pushBusy = false;
+let pushBusy = false, pushProblem = "";
 
 // Why this browser can't, or "".
 function pushMissing() {
@@ -11,7 +11,8 @@ function pushMissing() {
   return /iPhone|iPad/.test(navigator.userAgent) ? "On an iPhone or iPad, add this page to the Home Screen first, then turn them on in there."
     : "This browser doesn't support notifications here. They need https.";
 }
-function showPush(problem = "") {
+function showPush(problem = pushProblem) {
+  pushProblem = problem;
   const missing = pushMissing(), denied = !missing && Notification.permission === "denied";
   pushBtn.textContent = pushBusy ? "…" : pushOn && !missing && !denied ? "on" : "off";
   pushBtn.setAttribute("aria-pressed", String(pushOn && !missing && !denied));
@@ -27,7 +28,7 @@ async function pushPost(body) {
 }
 // The browser's subscription for this server, new if it has none or the server's key changed.
 async function pushSubscribe() {
-  const reg = await navigator.serviceWorker.ready, r = await fetch("/api/push", { cache: "no-store" });
+  const reg = await inTime(navigator.serviceWorker.ready, "the page's service worker didn't start"), r = await fetch("/api/push", { cache: "no-store" });
   if (!r.ok) throw new Error(`the server said ${r.status}`);
   const { key, error } = await r.json();
   if (!key) throw new Error(error || "the server isn't set up for them");
@@ -35,27 +36,38 @@ async function pushSubscribe() {
   let sub = await reg.pushManager.getSubscription();
   const has = sub?.options?.applicationServerKey && new Uint8Array(sub.options.applicationServerKey);
   if (sub && (!has || has.length !== want.length || has.some((b, i) => b !== want[i]))) { await sub.unsubscribe(); sub = null; }
-  return sub || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: want });
+  return sub || inTime(reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: want }), "the browser's push service didn't answer");
+}
+const inTime = (promise, problem) => Promise.race([promise, new Promise((_, no) => { setTimeout(() => no(new Error(problem)), 20000); })]);
+async function pushTurnOn() {
+  const { ok } = await pushPost({ sub: await pushSubscribe(), test: true });
+  pushOn = true;
+  return ok ? "" : "They're on, but the test couldn't be sent: see the server's log.";
+}
+// Only this browser knows why it can't: put it in the server's log too.
+function pushFailed(e) {
+  pushPost({ problem: `${e.name}: ${e.message}` }).catch(() => {});
+  return `That didn't work: ${e.message}`;
 }
 pushBtn.onclick = async () => {
   if (pushBusy) return;
   // Asked first, right in the tap: browsers ignore it later.
   const allowed = pushOn || Notification.requestPermission();
   pushBusy = true;
-  showPush();
+  showPush("");
   let problem = "";
   try {
     if (pushOn && Notification.permission === "granted") {
       const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
       pushOn = false;
+      store.set("pushoff", true);
       if (sub) { await pushPost({ off: sub.endpoint }); await sub.unsubscribe(); }
     } else if (await allowed === "granted") {
-      const { ok } = await pushPost({ sub: await pushSubscribe(), test: true });
-      pushOn = true;
-      if (!ok) problem = "They're on, but the test couldn't be sent: see the server's log.";
+      store.set("pushoff", false);
+      problem = await pushTurnOn();
     } else pushOn = false;
   } catch (e) {
-    problem = `That didn't work: ${e.message}`;
+    problem = pushFailed(e);
   }
   store.set("push", pushOn);
   pushBusy = false;
@@ -63,8 +75,19 @@ pushBtn.onclick = async () => {
 };
 // Browsers replace a subscription now and then, and the server may have lost it.
 async function pushRenew() {
-  if (!pushOn || pushMissing() || Notification.permission !== "granted") return;
+  if (pushMissing() || pushBusy || Notification.permission !== "granted") return;
+  if (!pushOn) return pushAllowed();
   try { await pushPost({ sub: await pushSubscribe() }); } catch { /* next time */ }
+}
+// Allowed in the phone's own settings, not here: that's a yes too, unless you turned them off here.
+async function pushAllowed() {
+  if (store.get("pushoff", false) || pushProblem) return;
+  pushBusy = true;
+  showPush();
+  let problem = "";
+  try { problem = await pushTurnOn(); store.set("push", true); } catch (e) { problem = pushFailed(e); }
+  pushBusy = false;
+  showPush(problem);
 }
 // What you've dealt with, here or elsewhere, needn't stay in the phone's list.
 async function clearNotifications() {
@@ -84,5 +107,6 @@ if ("serviceWorker" in navigator) {
   });
 }
 document.addEventListener("visibilitychange", clearNotifications);
+document.addEventListener("visibilitychange", () => { if (!document.hidden && !pushOn) pushRenew(); });
 showPush();
 setTimeout(pushRenew, 5000);
