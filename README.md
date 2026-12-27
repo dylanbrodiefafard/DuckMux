@@ -115,8 +115,8 @@ Back up `/data`. Without it you have to run `setup` again, and open the page onc
 
 ## What it stores, and who sees what
 
-- On the server, in `/data`: its SSH key, your machines' host keys, and the keys for notifications and
-  logins. No conversations.
+- On the server, in `/data`: its SSH key, your machines' host keys, the keys for notifications and
+  logins, and when each agent last waited for you. No conversations.
 - On your machines: what Claude is doing, in `~/.local/state/duckmux`, usage numbers in
   `~/.cache/claude-usage`, and files you attach, for a week, in `~/.cache/duckmux`.
 - Notifications go through your browser maker's service (Google, Mozilla, Apple), encrypted for your

@@ -33,7 +33,7 @@ phone ── page (app/static, sw.js) ── WebSocket ── server (app/server
 | Settings | `config.py`; `/api/hosts` tells the page what it needs (`applySettings` in `app.js`) |
 | Logging in | `login.py` |
 | Setting up a machine | `setup.py`, which runs `host/install.py` there |
-| Notifications | `check_alerts` in `server.py`, `push.py`, `sw.js`, `notify.js` |
+| Notifications | `check_alerts` in `server.py`, `told.py` (one for each wait), `push.py`, `sw.js`, `notify.js` |
 
 ## Messages between page and server
 

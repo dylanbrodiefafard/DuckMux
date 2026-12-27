@@ -155,7 +155,9 @@ Notes for whoever changes something: what each part does and the reason it does 
 - Alerts: when Claude has waited `DUCKMUX_NOTIFY_AFTER` (60) seconds for approval, an
   answer or a new prompt, the page's own notifications tell you, also when it's closed. A prompt
   that counts down to refusing itself is sent at once. Not while a visible page shows that
-  window or a terminal on it was used in the last minute. Tapping one goes to the window, and one
+  window or a terminal on it was used in the last minute. Each wait alerts once: the last one of
+  every pane that you were told about or saw is kept in `/data/waits.json` (`told.py`), so neither a
+  restart nor a machine that was away for a moment repeats it. Tapping one goes to the window, and one
   you've dealt with elsewhere disappears when you open the app. Turn them on per device in
   Settings, which sends a test. This is Web Push (`push.py`): it needs https, and on an iPhone or
   iPad the page has to be on the Home Screen. The server sends each one, encrypted for that

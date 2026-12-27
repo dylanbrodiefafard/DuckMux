@@ -40,6 +40,7 @@ from harness import HARNESSES, PROGRAMS, Harness, HarnessError
 from mux import MAX_SCROLL, MUXES, Mux, Terminal
 from push import Push
 from remote import Host
+from told import Told
 
 log = logging.getLogger("duckmux")
 
@@ -540,28 +541,25 @@ async def notify_ntfy(app: web.Application, title: str, body: str, state_: str, 
 
 
 async def check_alerts(app: web.Application) -> None:
-    live = set()
+    told: Told = app["notified"]
     for host, o in app["overview"].items():
         if not o.get("ok"):
             continue
         for w in o["windows"]:
             if w["state"] not in NOTIFY_STATES:
                 continue
-            key = (host, w["pane"], w["since"], w["state"])
-            live.add(key)
-            if key in app["notified"]:
-                continue  # already pushed, or already seen
+            if told.knows(host, w):
+                continue
             if page_is_showing(app, host, w["index"]) or someone_at_it(o, w["index"]):
                 # On screen now: you've seen this wait, so it never pushes, even after you
                 # look away. A new wait (another prompt, a new turn) starts fresh.
-                app["notified"].add(key)
+                told.add(host, w)
                 continue
             # A prompt that Claude Code soon refuses by itself can't wait.
             if w["age"] < NOTIFY_AFTER and not (w.get("dialog") or {}).get("until"):
                 continue
-            app["notified"].add(key)
+            told.add(host, w)
             await notify(app, host, w, o["windows"])
-    app["notified"].intersection_update(live)
 
 
 def fix_state_command(mux: Mux, fix: dict) -> str:
@@ -1284,7 +1282,7 @@ def main() -> None:
     app["overview"] = {}
     app["told"] = {"sig": None}  # what pages last heard
     app["locks"] = {name: asyncio.Lock() for name in HOSTS}  # reading a host's overview, or answering there
-    app["notified"] = set()
+    app["notified"] = Told(config.DATA / "waits.json")
     app["push"] = Push(config.DATA)
     app["poke"] = asyncio.Event()
     app["sw"] = service_worker()

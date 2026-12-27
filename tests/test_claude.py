@@ -21,6 +21,7 @@ import remote  # noqa: E402
 import server  # noqa: E402
 from harness import claude  # noqa: E402
 from mux import MUXES, Terminal  # noqa: E402
+from told import Told  # noqa: E402
 
 RULE = "─" * 58
 DASHES = "╌" * 58
@@ -303,13 +304,20 @@ class AnswerTest(unittest.IsolatedAsyncioTestCase):
         self.after = COUNTING.replace("1:58", "1:49")
         self.assertFalse((await self.answer(d["sig"], "2"))["ok"])
 
+    def told(self) -> Told:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        told = Told(Path(folder.name, "waits.json"))
+        told.started = 0  # not the first start ever
+        return told
+
     async def test_a_countdown_alerts_at_once(self):
         pushed = []
 
         async def notify(app: dict, host: str, w: dict, windows: list) -> None:
             pushed.append(w["pane"])
 
-        self.app.update(notified=set(), sockets={})
+        self.app.update(notified=self.told(), sockets={})
         self.since = 195  # five seconds ago
         with unittest.mock.patch.object(server, "notify", notify), unittest.mock.patch.object(server, "NTFY_URL", "http://unused.invalid/"):
             for screen, want in ((PERMISSION, []), (COUNTING, ["%5"]), (COUNTING.replace("1:58", "1:50"), ["%5"])):
@@ -318,7 +326,7 @@ class AnswerTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(pushed, want)
             # Not if you're looking at it.
             pushed.clear()
-            self.app.update(notified=set(), sockets={1: {"host": "m", "visible": True}})
+            self.app.update(notified=self.told(), sockets={1: {"host": "m", "visible": True}})
             await self.show(COUNTING)
             await server.check_alerts(self.app)
             self.assertEqual(pushed, [])
