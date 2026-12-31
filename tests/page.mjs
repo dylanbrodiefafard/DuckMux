@@ -268,6 +268,14 @@ for (const name of ["latte", "mocha"]) {
 }
 await ev("readerEl.scrollTop = 0"); await sleep(50); await ev(`onRead(${js({ t: "read", s: SID, o: 120, first: false, items: [{ k: "a", t: "Done." }] })})`);
 v = await ev("[readerEl.scrollTop, readLatest.hidden]"); ok("a new reply doesn't pull you down while reading", v[0] === 0 && !v[1], v);
+const pill = () => ev("readLatest.offsetParent !== null || readLatest.getClientRects().length > 0");
+await pane("bash", { win: 2 }); await sleep(50); ok("the new reply's button stays with its conversation: not in a shell", !await pill());
+await pane("claude", { win: 3 }); await sleep(50); ok("nor in a Claude that has said nothing yet", !await pill());
+await pane("claude", { win: 4, session: "0a1b2c3d-0000-4000-8000-0000000000ff" }); await sleep(50); ok("nor in another conversation", !await pill());
+await pane("claude", { session: SID, claude: "working" }); await sleep(50); ok("coming back opens at the end, without it", await ev("atEnd()") && !await pill());
+await ev("readerEl.scrollTop = 0"); await sleep(50); await ev(`onRead(${js({ t: "read", s: SID, o: 125, first: false, items: [{ k: "a", t: "Done again." }] })})`);
+await pane("bash", { win: 2 }); await sleep(50); await pane("claude", { session: SID, claude: "working" }); await sleep(50);
+v = [await ev("atEnd()"), await pill()]; ok("back from a shell in the middle of reading, it's there again", !v[0] && v[1], v);
 await ev("toEnd()");
 // Sending
 await clear(); await type("thanks, push it"); await submit(); await sleep(50);

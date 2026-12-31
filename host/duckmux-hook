@@ -63,6 +63,8 @@ def save(path: Path, harness: str, state: str, d: dict, where: tuple[str, str]) 
         # The notification about a prompt that's already here says less than the prompt.
         if same and (not text or d.get("notification_type") == "permission_prompt"):
             return
+    elif state == "done" and d.get("notification_type") == "idle_prompt" and not old.get("state"):
+        return  # a new session (also after /clear) that nobody has asked anything
     elif same:
         return  # every step says "working": since when stays
     new = {"mux": where[0], "pane": where[1], "harness": harness, "session": session,

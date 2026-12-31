@@ -69,6 +69,20 @@ class HookTest(unittest.TestCase):
         self.hook("end")
         self.assertEqual(self.reports(), {})
 
+    def test_idle_with_nothing_said(self):
+        idle = {"message": "Claude is waiting for your input", "notification_type": "idle_prompt"}
+        self.hook("done", idle)
+        self.assertEqual(self.reports(), {})
+        self.hook("working")
+        self.hook("done")
+        self.hook("end")  # /clear: the old session ends, a new one starts
+        self.hook("start")
+        self.hook("done", idle)
+        self.assertEqual(self.one()["state"], "")
+        self.hook("working")
+        self.hook("done", idle)  # stopped with Esc: no other hook says so
+        self.assertEqual(self.one()["state"], "done")
+
     def test_never_in_the_way(self):
         self.hook("working", "not json")
         self.assertEqual(self.one()["state"], "working")

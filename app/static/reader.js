@@ -106,7 +106,7 @@ function updateReader() {
   renderTop();
   updateDock();
   grow();
-  if (!on) { readerLeft ||= !can; renderAsk(); return; }
+  if (!on) { readerLeft ||= !can; renderBelow(); renderAsk(); return; }
   const key = `${host} ${paneSession}`;
   if (!view || view.key !== key) {
     view = viewCache.get(key) || { key, h: paneHarness, s: paneSession, node: el("div"), o: -1, back: READ_BACK, more: false, group: null, echoes: [] };
@@ -120,6 +120,7 @@ function updateReader() {
     readNow();
   } else if (readerLeft && readStuck) { arrive(); toEnd(); readNow(); }  // back from another window
   readerLeft = false;
+  renderBelow();
   renderAsk();
   renderStatus();
   renderChips();
@@ -183,7 +184,10 @@ function markNew(i) {
 }
 
 function atEnd() { return readerEl.scrollHeight - readerEl.scrollTop - readerEl.clientHeight < 80; }
-function toEnd() { byHand = false; readerEl.scrollTop = readerEl.scrollHeight; readLatest.hidden = true; setFold(false); }
+function toEnd() { byHand = false; readerEl.scrollTop = readerEl.scrollHeight; setBelow(false); setFold(false); }
+// The "New reply" button belongs to the conversation it's about: other windows don't show it.
+function setBelow(on) { if (view) view.below = on; renderBelow(); }
+function renderBelow() { readLatest.hidden = !(readerOn() && view?.below); }
 
 // Reading gets the whole screen: scrolling on puts the top bar and the row of buttons away,
 // scrolling back or reaching the end brings them back. Only your own scrolling does that.
@@ -200,7 +204,7 @@ readerEl.addEventListener("scroll", () => {
 // The dock floats over the text, so the text ends above it. Counted with its row of buttons
 // even while that's away: the text mustn't move when it goes.
 function dockRoom() { readerEl.style.setProperty("--dock", `${Math.max(48, composeEl.offsetHeight) + 76}px`); if (readStuck) toEnd(); }
-readerEl.addEventListener("scroll", () => { if (atEnd()) { readLatest.hidden = true; noteSeen(); } }, { passive: true });
+readerEl.addEventListener("scroll", () => { if (atEnd()) { setBelow(false); noteSeen(); } }, { passive: true });
 readLatest.onclick = toEnd;
 // The keyboard opening makes the view shorter: stay at the end if you were there.
 let readHeight = 0, readStuck = true;
@@ -346,9 +350,9 @@ function onRead(m) {
     // With a little of what came before it.
     byHand = false;
     readerEl.scrollTop = view.line.offsetTop - 84;
-    readLatest.hidden = atEnd();
+    setBelow(!atEnd());
   } else if (m.first || stay) toEnd();
-  else if (m.items.some((i) => i.k === "a" || i.k === "qa")) readLatest.hidden = false;
+  else if (m.items.some((i) => i.k === "a" || i.k === "qa")) setBelow(true);
   renderAsk();
   renderStatus();
   renderChips();
